@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { api } from '@/lib/api';
 
 declare global {
   interface Window {
@@ -45,6 +46,24 @@ export function AreaHeatmapMap({ state, districtCity }: { state: string; distric
   const [heatmapData, setHeatmapData] = useState<HeatmapData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mapsReady, setMapsReady] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (window.google?.maps) {
+      setMapsReady(true);
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      if (window.google?.maps) {
+        setMapsReady(true);
+        window.clearInterval(interval);
+      }
+    }, 250);
+
+    return () => window.clearInterval(interval);
+  }, []);
 
   // Fetch heatmap data
   useEffect(() => {
@@ -52,14 +71,8 @@ export function AreaHeatmapMap({ state, districtCity }: { state: string; distric
       try {
         setLoading(true);
         const params = new URLSearchParams({ state, ...(districtCity && { districtCity }) });
-        const response = await fetch(`/api/v1/geographies/heatmap/data?${params}`);
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch heatmap data');
-        }
-
-        const data = await response.json();
-        setHeatmapData(data.data);
+        const response = await api.get<{ data: HeatmapData }>(`/geographies/heatmap/data?${params}`);
+        setHeatmapData(response.data.data);
         setError(null);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
@@ -75,7 +88,7 @@ export function AreaHeatmapMap({ state, districtCity }: { state: string; distric
 
   // Initialize and update map
   useEffect(() => {
-    if (!mapRef.current || !heatmapData || !window.google) return;
+    if (!mapRef.current || !heatmapData || !mapsReady) return;
 
     try {
       // Initialize map if not already done
@@ -165,7 +178,7 @@ export function AreaHeatmapMap({ state, districtCity }: { state: string; distric
       console.error('[heatmap] Map error:', message);
       setError(message);
     }
-  }, [heatmapData]);
+  }, [heatmapData, mapsReady]);
 
   if (loading) {
     return (
@@ -185,7 +198,13 @@ export function AreaHeatmapMap({ state, districtCity }: { state: string; distric
 
   return (
     <div className="w-full">
-      <div ref={mapRef} className="w-full h-96 rounded-lg shadow-lg" />
+      {mapsReady ? (
+        <div ref={mapRef} className="w-full h-96 rounded-lg shadow-lg" />
+      ) : (
+        <div className="flex h-96 w-full items-center justify-center rounded-lg bg-gray-100 p-6 text-gray-600 shadow-lg">
+          Google Maps is not configured for this environment.
+        </div>
+      )}
       
       <div className="mt-4 p-4 bg-white rounded-lg shadow">
         <h3 className="text-lg font-semibold mb-3">{heatmapData?.state} - Area Insights</h3>

@@ -112,4 +112,32 @@ export class AuthRepository {
       } : {}),
     };
   }
+
+  async findCredentialsById(id: string): Promise<UserCredentials | null> {
+    if (mongoose.connection.readyState !== 1 || !mongoose.isValidObjectId(id)) return null;
+    const user = await UserModel.findOne({ _id: id, status: 'active' }).select('+passwordHash').lean();
+    if (!user) return null;
+    return {
+      id: String(user._id),
+      organizationId: String(user.organizationId),
+      email: user.email,
+      name: user.name,
+      roles: user.roles as UserRole[],
+      passwordHash: user.passwordHash,
+      ...(user.candidateProfile ? {
+        candidateProfile: {
+          party: user.candidateProfile.party,
+          constituency: user.candidateProfile.constituency,
+          ...(user.candidateProfile.districtCity ? { districtCity: user.candidateProfile.districtCity } : {}),
+          state: user.candidateProfile.state,
+        },
+      } : {}),
+      ...(user.identityVerification ? {
+        identityVerification: {
+          mobileVerified: Boolean(user.identityVerification.mobileVerifiedAt),
+          aadhaarStatus: user.identityVerification.aadhaarStatus,
+        },
+      } : {}),
+    };
+  }
 }

@@ -13,13 +13,17 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const googleMapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+
   return (
     <html lang="en">
       <head>
-        <Script
-          src={`https://maps.googleapis.com/maps/api/js?key=AIzaSyDXA4onyovjr7JlIra6B8b3G75A5V2K8r0&libraries=places&loading=async`}
-          strategy="afterInteractive"
-        />
+        {googleMapsApiKey ? (
+          <Script
+            src={`https://maps.googleapis.com/maps/api/js?key=${googleMapsApiKey}&libraries=places&loading=async`}
+            strategy="afterInteractive"
+          />
+        ) : null}
       </head>
       <body suppressHydrationWarning>
         <ReactQueryProvider>{children}</ReactQueryProvider>

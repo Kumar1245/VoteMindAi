@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Search, MapPin, Users } from 'lucide-react';
+import { AlertCircle, MapPin, Users } from 'lucide-react';
+import { api } from '@/lib/api';
 
 declare global {
   interface Window {
@@ -23,13 +24,6 @@ interface AreaData {
   party?: string;
   totalCandidatesInArea: number;
   allCandidates: AreaCandidate[];
-}
-
-interface AreaOption {
-  state: string;
-  district: string | null;
-  constituency: string | null;
-  candidateCount: number;
 }
 
 const INDIAN_STATE_COORDS: Record<string, { lat: number; lng: number }> = {
@@ -64,33 +58,35 @@ const INDIAN_STATE_COORDS: Record<string, { lat: number; lng: number }> = {
   'west bengal': { lat: 24.4272, lng: 88.3953 },
 };
 
+function stableOffset(seed: string, axis: 'lat' | 'lng'): number {
+  const value = [...`${seed}:${axis}`].reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  return ((value % 100) / 100 - 0.5) * 0.5;
+}
+
 export function CandidateAreaMap() {
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstance = useRef<any>(null);
   const markersRef = useRef<any[]>([]);
   const [areaData, setAreaData] = useState<AreaData | null>(null);
-  const [areas, setAreas] = useState<AreaOption[]>([]);
-  const [searchInput, setSearchInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedArea, setSelectedArea] = useState<AreaOption | null>(null);
-  const [filteredAreas, setFilteredAreas] = useState<AreaOption[]>([]);
-  const [showDropdown, setShowDropdown] = useState(false);
+  const [mapsReady, setMapsReady] = useState(false);
 
-  // Fetch all areas on mount
   useEffect(() => {
-    const fetchAreas = async () => {
-      try {
-        const response = await fetch('/api/v1/candidates/area-list/all');
-        if (!response.ok) throw new Error('Failed to fetch areas');
-        const data = await response.json();
-        setAreas(data.data || []);
-      } catch (err) {
-        console.error('Failed to load areas:', err);
-      }
-    };
+    if (typeof window === 'undefined') return;
+    if (window.google?.maps) {
+      setMapsReady(true);
+      return;
+    }
 
-    fetchAreas();
+    const interval = window.setInterval(() => {
+      if (window.google?.maps) {
+        setMapsReady(true);
+        window.clearInterval(interval);
+      }
+    }, 250);
+
+    return () => window.clearInterval(interval);
   }, []);
 
   // Load logged-in candidate's area
@@ -98,76 +94,24 @@ export function CandidateAreaMap() {
     const fetchMyArea = async () => {
       try {
         setLoading(true);
-        const response = await fetch('/api/v1/candidates/my-area/current');
-        if (!response.ok) throw new Error('Failed to fetch your area');
-        const data = await response.json();
-        setAreaData(data.data);
-        
-        // Pre-select the user's area
-        const userArea = areas.find((a) =>
-          a.state === data.data.state &&
-          a.district === data.data.district &&
-          a.constituency === data.data.constituency
-        );
-        if (userArea) setSelectedArea(userArea);
+        const response = await api.get<{ data: AreaData }>('/candidates/my-area/current');
+        setAreaData(response.data.data);
+        setError(null);
       } catch (err) {
-        console.error('Failed to load your area:', err);
+        const message = err instanceof Error ? err.message : 'Failed to fetch your area';
+        setError(message);
+        console.error('[candidate-area] Error:', message);
       } finally {
         setLoading(false);
       }
     };
 
-    if (areas.length > 0) {
-      fetchMyArea();
-    }
-  }, [areas]);
-
-  // Handle area search and selection
-  const handleSearchChange = (value: string) => {
-    setSearchInput(value);
-    setShowDropdown(true);
-
-    const filtered = areas.filter((area) => {
-      const searchLower = value.toLowerCase();
-      return (
-        (area.state?.toLowerCase().includes(searchLower)) ||
-        (area.district?.toLowerCase().includes(searchLower)) ||
-        (area.constituency?.toLowerCase().includes(searchLower))
-      );
-    });
-
-    setFilteredAreas(filtered.slice(0, 10)); // Show top 10 matches
-  };
-
-  const handleSelectArea = async (area: AreaOption) => {
-    setSelectedArea(area);
-    setSearchInput(`${area.constituency ? area.constituency + ', ' : ''}${area.district || ''}${area.district ? ', ' : ''}${area.state}`);
-    setShowDropdown(false);
-
-    try {
-      setLoading(true);
-      const params = new URLSearchParams({
-        state: area.state || '',
-        district: area.district || '',
-        constituency: area.constituency || '',
-      });
-      const response = await fetch(`/api/v1/candidates/by-area/search?${params}`);
-      if (!response.ok) throw new Error('Failed to fetch candidates');
-      const data = await response.json();
-      setAreaData(data.data);
-      setError(null);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to load candidates';
-      setError(message);
-      console.error('[candidate-area] Error:', message);
-    } finally {
-      setLoading(false);
-    }
-  };
+    fetchMyArea();
+  }, []);
 
   // Initialize and update map
   useEffect(() => {
-    if (!mapRef.current || !areaData || !window.google) return;
+    if (!mapRef.current || !areaData || !mapsReady) return;
 
     try {
       // Initialize map if not already done
@@ -186,10 +130,9 @@ export function CandidateAreaMap() {
       // Add markers for each candidate
       const candidates = areaData.allCandidates || [];
       candidates.forEach((candidate, index) => {
-        // Randomize position slightly around the area center
         const stateCoords = INDIAN_STATE_COORDS[areaData.state.toLowerCase()] || { lat: 20, lng: 78.5 };
-        const lat = stateCoords.lat + (Math.random() - 0.5) * 0.5;
-        const lng = stateCoords.lng + (Math.random() - 0.5) * 0.5;
+        const lat = stateCoords.lat + stableOffset(candidate.id || candidate.name, 'lat');
+        const lng = stateCoords.lng + stableOffset(candidate.id || candidate.name, 'lng');
 
         const marker = new window.google.maps.Marker({
           position: { lat, lng },
@@ -236,7 +179,7 @@ export function CandidateAreaMap() {
       console.error('[candidate-area] Map error:', message);
       setError(message);
     }
-  }, [areaData]);
+  }, [areaData, mapsReady]);
 
   if (loading && !areaData) {
     return (
@@ -248,38 +191,6 @@ export function CandidateAreaMap() {
 
   return (
     <div className="w-full space-y-4">
-      {/* Search Bar */}
-      <div className="relative">
-        <div className="relative">
-          <Search className="absolute left-3 top-3 text-gray-400" size={18} />
-          <input
-            type="text"
-            placeholder="Search by state, district, or constituency..."
-            value={searchInput}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            onFocus={() => setShowDropdown(true)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        {/* Dropdown */}
-        {showDropdown && filteredAreas.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-10 max-h-64 overflow-y-auto">
-            {filteredAreas.map((area, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSelectArea(area)}
-                className="w-full text-left px-4 py-2 hover:bg-blue-50 border-b border-gray-200 last:border-b-0 transition"
-              >
-                <div className="font-medium text-gray-800">{area.constituency || area.district || area.state}</div>
-                <div className="text-sm text-gray-500">{area.state}</div>
-                <div className="text-xs text-gray-400">{area.candidateCount} candidates</div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
       {error && (
         <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-600 text-sm">Error: {error}</p>
@@ -287,8 +198,15 @@ export function CandidateAreaMap() {
       )}
 
       {/* Map */}
-      <div className="w-full h-96 rounded-lg shadow-lg bg-gray-100">
-        <div ref={mapRef} className="w-full h-full rounded-lg" />
+      <div className="w-full h-96 rounded-lg shadow-lg bg-gray-100 overflow-hidden">
+        {mapsReady ? (
+          <div ref={mapRef} className="w-full h-full rounded-lg" />
+        ) : (
+          <div className="flex h-full items-center justify-center gap-3 p-6 text-gray-600">
+            <AlertCircle className="h-5 w-5 text-orange-500" />
+            <span>Google Maps is not configured for this environment.</span>
+          </div>
+        )}
       </div>
 
       {/* Candidates List */}

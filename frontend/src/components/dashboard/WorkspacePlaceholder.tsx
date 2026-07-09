@@ -1,4 +1,5 @@
 import { ArrowRightIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
 
 interface WorkspacePlaceholderProps {
   eyebrow: string;
@@ -19,7 +20,7 @@ export function WorkspacePlaceholder({ eyebrow, title, description, features }: 
             <span className="capability-number">0{index + 1}</span>
             <h2>{feature}</h2>
             <p>This workflow is included in the product architecture and ready for its domain API integration.</p>
-            <button type="button" className="text-link mt-5">Configure workflow <ArrowRightIcon /></button>
+            <Link href="/dashboard/settings" className="text-link mt-5">Configure workflow <ArrowRightIcon /></Link>
           </article>
         ))}
       </section>

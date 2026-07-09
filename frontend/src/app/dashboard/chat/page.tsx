@@ -2,7 +2,7 @@
 
 import { ArrowUpIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
-import { useCopilotAsk, useDashboardOverview } from '@/hooks/useApi';
+import { useCopilotAsk, useCopilotStatus, useDashboardOverview } from '@/hooks/useApi';
 import type { CopilotAnswer } from '@/types';
 
 const starterQuestions = [
@@ -16,11 +16,13 @@ export default function ChatPage() {
   const [question, setQuestion] = useState('');
   const [messages, setMessages] = useState<Array<{ question: string; answer: CopilotAnswer }>>([]);
   const askMutation = useCopilotAsk();
+  const { data: copilotStatus } = useCopilotStatus();
   const { data: overview } = useDashboardOverview();
+  const copilotConfigured = copilotStatus?.configured ?? false;
 
   const ask = async (nextQuestion = question) => {
     const trimmed = nextQuestion.trim();
-    if (!trimmed) return;
+    if (!trimmed || !copilotConfigured) return;
     setQuestion('');
     const answer = await askMutation.mutateAsync(trimmed);
     setMessages((items) => [{ question: trimmed, answer }, ...items]);
@@ -34,22 +36,25 @@ export default function ChatPage() {
           <h1>Ask your campaign.</h1>
           <p>{overview ? `${overview.location.constituency} · ${overview.location.state}` : 'Grounded answers from your candidate workspace.'}</p>
         </div>
-        <div className="copilot-status"><SparklesIcon /> Groq connected</div>
+        <div className="copilot-status">
+          <SparklesIcon /> {copilotConfigured ? `Groq connected · ${copilotStatus?.model}` : 'Groq not configured'}
+        </div>
       </section>
 
       <section className="copilot-ask-panel">
         <form onSubmit={(event) => { event.preventDefault(); void ask(); }}>
           <textarea value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Ask about prediction, local issues, weak areas, field plan, or next best action..." />
-          <button type="submit" disabled={askMutation.isPending || !question.trim()} aria-label="Ask VoteMind"><ArrowUpIcon /></button>
+          <button type="submit" disabled={askMutation.isPending || !question.trim() || !copilotConfigured} aria-label="Ask VoteMind"><ArrowUpIcon /></button>
         </form>
         <div className="copilot-starters">
           {starterQuestions.map((item) => (
-            <button key={item} type="button" onClick={() => void ask(item)} disabled={askMutation.isPending}>{item}</button>
+            <button key={item} type="button" onClick={() => void ask(item)} disabled={askMutation.isPending || !copilotConfigured}>{item}</button>
           ))}
         </div>
       </section>
 
-      {askMutation.isError && <div className="offline-banner">AI Copilot could not answer. Check Groq key, model access, and backend logs.</div>}
+      {copilotStatus && !copilotConfigured && <div className="offline-banner">{copilotStatus.message}</div>}
+      {askMutation.isError && <div className="offline-banner">AI Copilot could not answer. Check Groq key, model access, quota, and backend logs.</div>}
       {askMutation.isPending && <div className="candidate-loading">Asking Groq for a grounded campaign answer...</div>}
 
       <section className="copilot-thread">

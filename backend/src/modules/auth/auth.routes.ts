@@ -8,3 +8,4 @@ authRouter.post('/mobile-otp/request', asyncHandler(controller.requestMobileOtp)
 authRouter.post('/mobile-otp/verify', asyncHandler(controller.verifyMobileOtp));
 authRouter.post('/register', asyncHandler(controller.register));
 authRouter.post('/login', asyncHandler(controller.login));
+authRouter.post('/refresh', asyncHandler(controller.refresh));

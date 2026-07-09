@@ -4,6 +4,7 @@ import type {
   ApiResponse,
   Candidate,
   CopilotAnswer,
+  CopilotStatus,
   DashboardOverview,
   LoginInput,
   LoginResponse,
@@ -88,5 +89,16 @@ export function useCopilotAsk() {
       const { data } = await api.post<ApiResponse<CopilotAnswer>>('/chat/ask', { question });
       return data.data;
     },
+  });
+}
+
+export function useCopilotStatus() {
+  return useQuery({
+    queryKey: ['copilot', 'status'],
+    queryFn: async () => {
+      const { data } = await api.get<ApiResponse<CopilotStatus>>('/chat/status');
+      return data.data;
+    },
+    staleTime: 60_000,
   });
 }

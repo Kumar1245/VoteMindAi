@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { CandidateModel } from '../candidate/candidate.model.js';
 import { UserModel } from '../auth/auth.model.js';
+import { NewsArticleModel } from '../news/news.model.js';
 import { GroqPredictionService, type AiPredictionInsight } from './grok-prediction.service.js';
 
 export interface DashboardOverview {
@@ -82,6 +83,14 @@ function stateIssues(state: string) {
   ];
 }
 
+const previewWorkspace = {
+  name: 'Karan Singh',
+  party: 'Independent',
+  state: 'Punjab',
+  constituency: 'SAS Nagar',
+  districtCity: 'SAS Nagar (Mohali)',
+};
+
 export class AnalyticsService {
   constructor(private readonly groqPrediction = new GroqPredictionService()) {}
 
@@ -90,11 +99,24 @@ export class AnalyticsService {
     const user = canQueryMongoUser ? await UserModel.findById(userId).lean() : null;
     const candidate = canQueryMongoUser ? await CandidateModel.findOne({ userId }).lean() : null;
     const profile = user?.candidateProfile;
-    const state = profile?.state ?? candidate?.state ?? 'India';
-    const constituency = profile?.constituency ?? candidate?.constituency ?? 'National workspace';
-    const districtCity = profile?.districtCity ?? candidate?.district;
-    const party = profile?.party ?? candidate?.party ?? 'Candidate';
+    const preview = userId === 'preview-candidate' ? previewWorkspace : null;
+    const state = profile?.state ?? candidate?.state ?? preview?.state ?? 'India';
+    const constituency = profile?.constituency ?? candidate?.constituency ?? preview?.constituency ?? 'National workspace';
+    const districtCity = profile?.districtCity ?? candidate?.district ?? preview?.districtCity;
+    const party = profile?.party ?? candidate?.party ?? preview?.party ?? 'Candidate';
     const seed = `${state}:${districtCity ?? ''}:${constituency}:${party}`;
+    const newsArticles = mongoose.connection.readyState === 1
+      ? await NewsArticleModel.find({
+        categories: { $regex: districtCity ? `${state}|${districtCity}` : state, $options: 'i' },
+      }).sort({ publishedAt: -1 }).limit(100).lean()
+      : [];
+    const liveSentiment = newsArticles.length > 0
+      ? {
+        positive: newsArticles.filter((article) => article.sentiment?.label === 'positive').length,
+        neutral: newsArticles.filter((article) => article.sentiment?.label === 'neutral').length,
+        negative: newsArticles.filter((article) => article.sentiment?.label === 'negative').length,
+      }
+      : null;
     const supportPercentage = stableScore(seed, 24, 48) + Number((stableScore(`${seed}:decimal`, 0, 9) / 10).toFixed(1));
     const candidateScore = clamp(Math.round(supportPercentage * 1.55 + stableScore(`${seed}:score`, 8, 20)), 35, 88);
     const confidence = clamp(stableScore(`${seed}:confidence`, 52, 78), 45, 86);
@@ -111,7 +133,7 @@ export class AnalyticsService {
       { label: 'Opposition pressure', value: stableScore(`${seed}:opp`, 18, 58), direction: 'negative' },
     ];
     const aiPrediction = await this.groqPrediction.explainPrediction({
-      candidateName: user?.name ?? candidate?.name ?? 'Candidate',
+      candidateName: user?.name ?? candidate?.name ?? preview?.name ?? 'Candidate',
       party,
       state,
       constituency,
@@ -142,9 +164,9 @@ export class AnalyticsService {
       campaignProgress: clamp(stableScore(`${seed}:progress`, 18, 76), 0, 100),
       surveyResponses: stableScore(`${seed}:responses`, 900, 18500),
       sentiment: {
-        positive: clamp(Math.round(supportPercentage + stableScore(`${seed}:positive`, 8, 18)), 20, 72),
-        neutral: stableScore(`${seed}:neutral`, 18, 34),
-        negative: stableScore(`${seed}:negative`, 10, 28),
+        positive: liveSentiment?.positive ?? clamp(Math.round(supportPercentage + stableScore(`${seed}:positive`, 8, 18)), 20, 72),
+        neutral: liveSentiment?.neutral ?? stableScore(`${seed}:neutral`, 18, 34),
+        negative: liveSentiment?.negative ?? stableScore(`${seed}:negative`, 10, 28),
       },
       supportTrend: [
         { label: 'Jan', value: clamp(Math.round(supportPercentage - 8), 8, 70) },
@@ -157,7 +179,7 @@ export class AnalyticsService {
       topIssues,
       recentActivity: [
         { id: '1', title: `${constituency} voter pulse refreshed`, detail: `${state}${districtCity ? ` · ${districtCity}` : ''}`, time: '12m ago' },
-        { id: '2', title: `${issues[0]?.name ?? 'Local issue'} moved in discussion`, detail: `${party} workspace signal`, time: '1h ago' },
+        { id: '2', title: newsArticles[0]?.title ?? `${issues[0]?.name ?? 'Local issue'} moved in discussion`, detail: newsArticles[0] ? `${newsArticles[0].sourceName} · ${newsArticles[0].sentiment?.label ?? 'neutral'} sentiment` : `${party} workspace signal`, time: '1h ago' },
         { id: '3', title: aiPrediction ? 'Groq prediction refinement applied' : 'Prediction baseline recalculated', detail: `${adjustedConfidence}% confidence from available signals`, time: '3h ago' },
       ],
       predictionFactors,

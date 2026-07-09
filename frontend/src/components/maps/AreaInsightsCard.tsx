@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TrendingUp, TrendingDown, AlertCircle, MapPin } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface AreaInsightData {
   areaName: string;
@@ -23,14 +24,8 @@ export function AreaInsightsCard({ state, districtCity }: { state: string; distr
       try {
         setLoading(true);
         const params = new URLSearchParams({ state, ...(districtCity && { districtCity }) });
-        const response = await fetch(`/api/v1/geographies/area-insights?${params}`);
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch area insights');
-        }
-
-        const data = await response.json();
-        setInsights(data.data);
+        const response = await api.get<{ data: AreaInsightData }>(`/geographies/area-insights?${params}`);
+        setInsights(response.data.data);
         setError(null);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';

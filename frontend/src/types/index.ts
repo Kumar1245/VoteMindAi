@@ -130,3 +130,11 @@ export interface CopilotAnswer {
   caveats: string[];
   generatedAt: string;
 }
+
+export interface CopilotStatus {
+  provider: 'groq';
+  configured: boolean;
+  model: string;
+  baseUrl: string;
+  message: string;
+}

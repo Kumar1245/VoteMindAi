@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { AreaHeatmapMap, AreaInsightsCard, CampaignRoutesOptimizer } from '@/components/maps';
-import { Loader2, MapPin } from 'lucide-react';
+import { MapPin } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface State {
   label: string;
@@ -21,11 +22,8 @@ export default function DistrictsPage() {
     const fetchStates = async () => {
       try {
         setLoadingStates(true);
-        const response = await fetch('/api/v1/geographies/states/list');
-        if (!response.ok) throw new Error('Failed to fetch states');
-        
-        const data = await response.json();
-        const statesList = (data.data || []).map((state: string) => ({
+        const response = await api.get<{ data: string[] }>('/geographies/states/list');
+        const statesList = (response.data.data || []).map((state: string) => ({
           label: state,
           value: state.toLowerCase(),
         }));

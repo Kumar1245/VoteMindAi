@@ -34,6 +34,27 @@ export interface CopilotContext {
   state: string;
   constituency: string;
   districtCity?: string;
+  trackedCandidates: Array<{
+    name: string;
+    party: string;
+    constituency?: string;
+    district?: string;
+    state?: string;
+    status?: string;
+    education?: string;
+    profession?: string;
+    criminalCases?: number;
+    assets?: number;
+    liabilities?: number;
+    biography?: string;
+  }>;
+  recentNews: Array<{
+    title: string;
+    sourceName: string;
+    sentiment?: 'positive' | 'neutral' | 'negative';
+    publishedAt?: string;
+    summary?: string;
+  }>;
   overview: {
     supportPercentage: number;
     winningProbability: number;
@@ -69,6 +90,14 @@ const copilotResponseSchema = z.object({
 });
 
 let client: OpenAI | null = null;
+
+export function getGroqConfigStatus() {
+  return {
+    configured: Boolean(env.GROQ_API_KEY),
+    baseUrl: env.GROQ_BASE_URL,
+    model: env.GROQ_MODEL,
+  };
+}
 
 function getClient(): OpenAI {
   if (!env.GROQ_API_KEY) {
@@ -168,6 +197,9 @@ export class GroqPredictionService {
             content: [
               'You are VoteMind Copilot, an Indian election campaign intelligence assistant.',
               'Use only the supplied workspace context.',
+              'Answer the exact user question first. Do not reuse a generic weekly focus answer when the user asks about candidates, sentiment, news, or comparisons.',
+              'When the user asks about a candidate, compare, rank, or mention contenders, use trackedCandidates by name, party, area, public record, and available profile fields.',
+              'When the user asks about sentiment, media, issues, or news, use recentNews and overview sentiment signals.',
               'Do not invent polling, caste, booth, demographic, survey, or news facts.',
               'If the user asks for facts not present, say what data is missing and give a practical next step.',
               'Return strict JSON only.',
@@ -177,6 +209,7 @@ export class GroqPredictionService {
             role: 'user',
             content: JSON.stringify({
               question,
+              instruction: 'Produce a fresh answer tailored to this specific question and the supplied candidate/news context.',
               output: {
                 answer: 'Direct answer in 1-3 short paragraphs',
                 actions: '1-5 concrete campaign actions',

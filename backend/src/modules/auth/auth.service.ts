@@ -21,6 +21,12 @@ const previewUser: UserCredentials = {
   name: 'Karan Singh',
   roles: ['candidate'],
   passwordHash: '',
+  candidateProfile: {
+    party: 'Independent',
+    constituency: 'SAS Nagar',
+    districtCity: 'SAS Nagar (Mohali)',
+    state: 'Punjab',
+  },
 };
 const mobileOtpTtlSeconds = 5 * 60;
 const mobileVerificationTtlSeconds = 10 * 60;
@@ -29,6 +35,11 @@ interface MobileOtpRecord {
   mobile: string;
   otpHash: string;
   attempts: number;
+}
+
+interface RefreshClaims {
+  sub: string;
+  tokenType: 'refresh';
 }
 
 export class AuthService {
@@ -135,6 +146,27 @@ export class AuthService {
     const user = stored ?? (env.NODE_ENV !== 'production' && input.email === previewUser.email ? previewUser : null);
     const valid = user && (stored ? await bcrypt.compare(input.password, user.passwordHash) : input.password === 'VoteMind2027!');
     if (!user || !valid) throw new AppError('Email or password is incorrect', 401, 'INVALID_CREDENTIALS');
+
+    return this.createSession(user);
+  }
+
+  async refreshSession(refreshToken: string): Promise<{ accessToken: string; refreshToken: string; user: AuthUser }> {
+    let claims: RefreshClaims;
+    try {
+      claims = jwt.verify(refreshToken, env.JWT_REFRESH_TOKEN_SECRET, {
+        issuer: 'votemind-api',
+      }) as RefreshClaims;
+    } catch {
+      throw new AppError('Refresh token is invalid or expired', 401, 'INVALID_REFRESH_TOKEN');
+    }
+
+    if (claims.tokenType !== 'refresh' || !claims.sub) {
+      throw new AppError('Refresh token is invalid or expired', 401, 'INVALID_REFRESH_TOKEN');
+    }
+
+    const stored = await this.repository.findCredentialsById(claims.sub);
+    const user = stored ?? (env.NODE_ENV !== 'production' && claims.sub === previewUser.id ? previewUser : null);
+    if (!user) throw new AppError('Refresh token user was not found', 401, 'INVALID_REFRESH_TOKEN');
 
     return this.createSession(user);
   }

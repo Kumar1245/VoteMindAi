@@ -8,66 +8,53 @@ import {
   ClipboardDocumentListIcon,
   UserGroupIcon,
 } from '@heroicons/react/24/outline';
+import axios from 'axios';
+import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { MetricCard } from '@/components/dashboard/MetricCard';
 import { useDashboardOverview } from '@/hooks/useApi';
 import { useAuthStore } from '@/store/authStore';
 import type { DashboardOverview } from '@/types';
 
-const fallback: DashboardOverview = {
-  location: { state: 'India', constituency: 'National workspace', scope: 'india-preview' },
-  candidateScore: 74,
-  supportPercentage: 41.8,
-  winningProbability: 62,
-  confidence: 75,
-  volunteerCount: 3842,
-  campaignProgress: 68,
-  surveyResponses: 12486,
-  sentiment: { positive: 58, neutral: 27, negative: 15 },
-  supportTrend: [
-    { label: 'Jan', value: 31 }, { label: 'Feb', value: 34 }, { label: 'Mar', value: 33 },
-    { label: 'Apr', value: 37 }, { label: 'May', value: 39 }, { label: 'Jun', value: 42 },
-  ],
-  topIssues: [
-    { name: 'Water supply', mentions: 1284, trend: 'up' },
-    { name: 'Youth employment', mentions: 978, trend: 'up' },
-    { name: 'Road infrastructure', mentions: 746, trend: 'stable' },
-    { name: 'Public healthcare', mentions: 632, trend: 'down' },
-  ],
-  recentActivity: [
-    { id: '1', title: 'Survey crossed 12K responses', detail: 'Kharar urban pulse', time: '12m ago' },
-    { id: '2', title: 'Sentiment improved in Zone 4', detail: '+8.2% positive movement', time: '1h ago' },
-    { id: '3', title: 'Volunteer drive completed', detail: 'Sector 78–82', time: '3h ago' },
-  ],
-  predictionFactors: [
-    { label: 'Survey signal', value: 72, direction: 'positive' },
-    { label: 'Field momentum', value: 64, direction: 'positive' },
-    { label: 'Local issue fit', value: 58, direction: 'neutral' },
-    { label: 'Opposition pressure', value: 42, direction: 'negative' },
-  ],
-};
-
-function overviewFromSession(base: DashboardOverview, user: ReturnType<typeof useAuthStore.getState>['user']): DashboardOverview {
-  if (!user?.candidateProfile) return base;
-  return {
-    ...base,
-    location: {
-      state: user.candidateProfile.state,
-      constituency: user.candidateProfile.constituency,
-      ...(user.candidateProfile.districtCity ? { districtCity: user.candidateProfile.districtCity } : {}),
-      scope: 'candidate-workspace',
-    },
-    recentActivity: base.recentActivity.map((activity, index) => index === 0
-      ? { ...activity, title: `${user.candidateProfile?.constituency} voter pulse refreshed`, detail: `${user.candidateProfile?.state}${user.candidateProfile?.districtCity ? ` · ${user.candidateProfile.districtCity}` : ''}` }
-      : activity),
-  };
-}
-
 export default function OverviewPage() {
-  const { data, isError } = useDashboardOverview();
+  const { data, error, isError, isLoading } = useDashboardOverview();
   const user = useAuthStore((state) => state.user);
-  const overview = data ?? overviewFromSession(fallback, user);
   const firstName = user?.name.split(/\s+/)[0] ?? 'Candidate';
+  const apiError = axios.isAxiosError(error)
+    ? error.response?.data?.error?.message ?? error.message
+    : 'Live overview API is unavailable.';
+
+  if (isLoading) {
+    return (
+      <div className="overview-page">
+        <section className="page-heading">
+          <div>
+            <span className="eyebrow"><i /> Live command center</span>
+            <h1>Good morning, {firstName}.</h1>
+            <p>Loading live campaign intelligence...</p>
+          </div>
+        </section>
+        <div className="candidate-loading">Loading live overview from the API...</div>
+      </div>
+    );
+  }
+
+  if (isError || !data) {
+    return (
+      <div className="overview-page">
+        <section className="page-heading">
+          <div>
+            <span className="eyebrow"><i /> Live command center</span>
+            <h1>Good morning, {firstName}.</h1>
+            <p>Live overview data could not be loaded.</p>
+          </div>
+        </section>
+        <div className="offline-banner">Live overview API unavailable: {apiError}</div>
+      </div>
+    );
+  }
+
+  const overview = data;
   const areaLabel = [overview.location.constituency, overview.location.districtCity, overview.location.state].filter(Boolean).join(' · ');
 
   return (
@@ -80,8 +67,6 @@ export default function OverviewPage() {
         </div>
         <div className="freshness"><span /> Intelligence refreshed 4 min ago</div>
       </section>
-
-      {isError && <div className="offline-banner">Using local campaign snapshot. Connect the API for live intelligence.</div>}
 
       <section className="metric-grid">
         <MetricCard label="Candidate score" value={`${overview.candidateScore}/100`} change={`${overview.confidence}% confidence`} icon={BoltIcon} />
@@ -134,13 +119,13 @@ export default function OverviewPage() {
               </ul>
             </div>
           )}
-          <button type="button" className="text-link">View prediction model <ArrowRightIcon /></button>
+          <Link href="/dashboard/reports" className="text-link">View prediction model <ArrowRightIcon /></Link>
         </article>
       </section>
 
       <section className="lower-grid">
         <article className="panel issues-panel">
-          <div className="panel-head"><div><span>Issue intelligence</span><h2>What voters are talking about</h2></div><button type="button" className="text-link">View heatmap <ArrowRightIcon /></button></div>
+          <div className="panel-head"><div><span>Issue intelligence</span><h2>What voters are talking about</h2></div><Link href="/dashboard/districts" className="text-link">View heatmap <ArrowRightIcon /></Link></div>
           <div className="issue-list">
             {overview.topIssues.map((issue, index) => (
               <div key={issue.name}>
@@ -160,7 +145,7 @@ export default function OverviewPage() {
               <div key={item.id}><span className="activity-dot" /><div><strong>{item.title}</strong><small>{item.detail}</small></div><time>{item.time}</time></div>
             ))}
           </div>
-          <button type="button" className="activity-action">Open activity center <ArrowRightIcon /></button>
+          <Link href="/dashboard/campaigns" className="activity-action">Open activity center <ArrowRightIcon /></Link>
         </article>
       </section>
     </div>

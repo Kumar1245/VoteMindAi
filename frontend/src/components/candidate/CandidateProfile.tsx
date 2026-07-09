@@ -84,6 +84,36 @@ export function CandidateProfile({ id }: Readonly<{ id: string }>) {
   const user = useAuthStore((state) => state.user);
   const sessionCandidate = user?.id === id ? candidateFromSession(user) : null;
   const candidate = data ?? sessionCandidate ?? { ...fallback, id };
+  const downloadBrief = () => {
+    const lines = [
+      `VoteMind candidate brief: ${candidate.name}`,
+      `Party: ${candidate.party}`,
+      `Constituency: ${candidate.constituency ?? 'Not declared'}`,
+      `District: ${candidate.district ?? 'Not declared'}`,
+      `Estimated support: ${candidate.support ?? 0}%`,
+      `Winning probability: ${candidate.winningProbability ?? 0}%`,
+      `Public sentiment: ${candidate.sentiment ?? 0}/100`,
+      '',
+      'Biography',
+      candidate.biography ?? 'Not declared',
+      '',
+      'Top issues',
+      ...(candidate.topIssues ?? []).map((issue, index) => `${index + 1}. ${issue}`),
+      '',
+      'Strengths',
+      ...(candidate.strengths ?? []).map((item, index) => `${index + 1}. ${item}`),
+      '',
+      'Areas to strengthen',
+      ...(candidate.weakAreas ?? []).map((item, index) => `${index + 1}. ${item}`),
+    ];
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${candidate.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-brief.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="profile-page">
@@ -101,8 +131,8 @@ export function CandidateProfile({ id }: Readonly<{ id: string }>) {
           </div>
         </div>
         <div className="profile-actions">
-          <button type="button" className="button button-ghost"><ScaleIcon /> Compare</button>
-          <button type="button" className="button button-primary"><SparklesIcon /> Ask AI about candidate</button>
+          <Link href="/dashboard/reports" className="button button-ghost"><ScaleIcon /> Compare</Link>
+          <Link href="/dashboard/chat" className="button button-primary"><SparklesIcon /> Ask AI about candidate</Link>
         </div>
       </section>
 
@@ -118,7 +148,7 @@ export function CandidateProfile({ id }: Readonly<{ id: string }>) {
       <div className="profile-content-grid">
         <div className="profile-primary">
           <section className="profile-panel overview-panel">
-            <div className="profile-panel-head"><div><span>Profile overview</span><h2>Background & public record</h2></div><button type="button"><DocumentArrowDownIcon /> Download brief</button></div>
+            <div className="profile-panel-head"><div><span>Profile overview</span><h2>Background & public record</h2></div><button type="button" onClick={downloadBrief}><DocumentArrowDownIcon /> Download brief</button></div>
             <p className="candidate-bio">{candidate.biography}</p>
             <div className="bio-facts">
               <div><UserIcon /><span>Age</span><strong>{candidate.age ? `${candidate.age} years` : 'Not declared'}</strong></div>

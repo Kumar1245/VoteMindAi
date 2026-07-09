@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { sendSuccess } from '../../common/api-response.js';
 import { asyncHandler } from '../../common/async-handler.js';
-import { requireAuth } from '../../middlewares/auth.js';
+import { env } from '../../config/env.js';
 import { GeographyModel } from './geography.model.js';
 import { HeatmapService } from './heatmap.service.js';
 import { CandidateModel } from '../candidate/candidate.model.js';
@@ -56,7 +56,7 @@ geographyRouter.get('/heatmap/data', asyncHandler(async (request, response) => {
     state,
     districtCity: districtCity || null,
     heatmapPoints: heatmapData,
-    googleMapsEnabled: !!process.env.GOOGLE_MAPS_API_KEY,
+    googleMapsEnabled: !!env.GOOGLE_MAPS_API_KEY,
     bounds: {
       north: 35.0,
       south: 8.0,

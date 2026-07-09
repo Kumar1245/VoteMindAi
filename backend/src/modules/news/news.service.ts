@@ -1,23 +1,25 @@
 import axios from 'axios';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { NewsArticleModel } from './news.model.js';
 
 // NewsData.io response schema
 const newsDataArticleSchema = z.object({
-  title: z.string(),
-  link: z.string().url(),
-  source_id: z.string().optional(),
-  source_name: z.string().optional(),
+  title: z.string().nullish(),
+  link: z.string().url().nullish(),
+  source_id: z.string().nullish(),
+  source_name: z.string().nullish(),
   source_priority: z.number().optional(),
-  source_url: z.string().url().optional(),
-  image_url: z.string().url().optional(),
-  category: z.array(z.string()).optional(),
+  source_url: z.string().url().nullish(),
+  image_url: z.string().url().nullish(),
+  category: z.array(z.string()).nullish(),
   language: z.string().default('en'),
-  country: z.array(z.string()).optional(),
-  pubDate: z.string(),
-  content: z.string().optional(),
-  video_url: z.string().url().optional(),
+  country: z.array(z.string()).nullish(),
+  pubDate: z.string().nullish(),
+  content: z.string().nullish(),
+  description: z.string().nullish(),
+  video_url: z.string().url().nullish(),
 });
 
 const newsDataResponseSchema = z.object({
@@ -32,6 +34,13 @@ interface LocalNewsQuery {
   keywords?: string[];
   language?: string;
   limit?: number;
+}
+
+interface SentimentResult {
+  label: 'positive' | 'neutral' | 'negative';
+  score: number;
+  confidence: number;
+  modelVersion: string;
 }
 
 export class NewsService {
@@ -83,18 +92,29 @@ export class NewsService {
         return this.getMockNews(query);
       }
 
-      return parsed.data.results.map((article) => ({
-        title: article.title,
-        url: article.link,
-        summary: article.content?.slice(0, 200),
-        sourceName: article.source_name || article.source_id || 'Unknown',
-        author: undefined,
-        language: article.language,
-        publishedAt: new Date(article.pubDate),
-        categories: article.category || [],
-        imageUrl: article.image_url,
-        ingestionProvider: 'newsdata.io',
-      }));
+      return parsed.data.results
+        .filter((article) => article.title && article.link)
+        .map((article) => {
+          const summary = (article.description || article.content || '').slice(0, 240) || undefined;
+
+          return {
+            title: article.title!,
+            url: article.link!,
+            summary,
+            sourceName: article.source_name || article.source_id || 'Unknown',
+            author: undefined,
+            language: article.language,
+            publishedAt: article.pubDate ? new Date(article.pubDate) : new Date(),
+            categories: [
+              ...(article.category || []),
+              ...(query.state ? [query.state] : []),
+              ...(query.district ? [query.district] : []),
+            ],
+            imageUrl: article.image_url,
+            ingestionProvider: 'newsdata.io',
+            sentiment: this.analyzeSentiment(`${article.title} ${summary ?? ''}`),
+          };
+        });
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       console.warn('[news] Failed to fetch from NewsData.io:', msg);
@@ -120,11 +140,7 @@ export class NewsService {
         await NewsArticleModel.create({
           canonicalUrlHash: hash,
           ...article,
-          sentiment: {
-            label: 'neutral',
-            score: 0,
-            confidence: 0,
-          },
+          sentiment: article.sentiment ?? this.analyzeSentiment(`${article.title} ${article.summary ?? ''}`),
           ingestionProvider: 'newsdata.io',
           analyzedAt: new Date(),
         });
@@ -211,6 +227,32 @@ export class NewsService {
       }));
   }
 
+  private analyzeSentiment(text: string): SentimentResult {
+    const lower = text.toLowerCase();
+    const positiveWords = [
+      'improve', 'improved', 'improvement', 'growth', 'support', 'benefit', 'success', 'successful',
+      'progress', 'development', 'approve', 'win', 'relief', 'boost', 'record', 'launch', 'safe',
+      'clean', 'jobs', 'investment', 'welfare', 'healthcare', 'education',
+    ];
+    const negativeWords = [
+      'crisis', 'protest', 'corruption', 'crime', 'violence', 'shortage', 'unemployment', 'delay',
+      'failure', 'failed', 'anger', 'concern', 'risk', 'poor', 'pollution', 'flood', 'drought',
+      'accident', 'scam', 'clash', 'strike', 'complaint', 'inflation',
+    ];
+    const positive = positiveWords.reduce((count, word) => count + (lower.includes(word) ? 1 : 0), 0);
+    const negative = negativeWords.reduce((count, word) => count + (lower.includes(word) ? 1 : 0), 0);
+    const total = Math.max(positive + negative, 1);
+    const rawScore = (positive - negative) / total;
+    const score = Math.max(-1, Math.min(1, Number(rawScore.toFixed(2))));
+
+    return {
+      label: score > 0.15 ? 'positive' : score < -0.15 ? 'negative' : 'neutral',
+      score,
+      confidence: Math.min(0.9, Number((0.45 + Math.abs(score) * 0.45).toFixed(2))),
+      modelVersion: 'keyword-v1',
+    };
+  }
+
   /**
    * Check if word is a stop word
    */
@@ -226,8 +268,7 @@ export class NewsService {
    * Generate URL hash for deduplication
    */
   private hashUrl(url: string): string {
-    // Simple hash function - in production use crypto
-    return Buffer.from(url).toString('base64').slice(0, 64);
+    return createHash('sha256').update(url).digest('hex');
   }
 
   /**
@@ -246,15 +287,20 @@ export class NewsService {
       'Agricultural support',
     ];
 
-    return Array.from({ length: 10 }, (_, i) => ({
-      title: `${topics[i % topics.length]} in ${state}`,
-      url: `https://news.example.com/${i}`,
-      summary: `Latest news about ${topics[i % topics.length].toLowerCase()} in ${state}`,
-      sourceName: 'Local News Preview',
-      language: 'en',
-      publishedAt: new Date(Date.now() - i * 3600000),
-      categories: [topics[i % topics.length]],
-      ingestionProvider: 'mock',
-    }));
+    return Array.from({ length: 10 }, (_, i) => {
+      const topic = topics[i % topics.length] ?? 'Local updates';
+
+      return {
+        title: `${topic} in ${state}`,
+        url: `https://news.example.com/${i}`,
+        summary: `Latest news about ${topic.toLowerCase()} in ${state}`,
+        sourceName: 'Local News Preview',
+        language: 'en',
+        publishedAt: new Date(Date.now() - i * 3600000),
+        categories: [topic, state, ...(query.district ? [query.district] : [])],
+        sentiment: this.analyzeSentiment(`${topic} ${state}`),
+        ingestionProvider: 'mock',
+      };
+    });
   }
 }

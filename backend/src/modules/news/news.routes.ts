@@ -94,8 +94,9 @@ newsRouter.post('/ingest', asyncHandler(async (request, response) => {
 
 // Get area-specific news insights
 newsRouter.get('/insights/:state', asyncHandler(async (request, response) => {
-  const { state } = request.params;
-  const { district } = localNewsQuerySchema.parse(request.query);
+  const state = typeof request.params.state === 'string' ? request.params.state : '';
+  const parsedQuery = localNewsQuerySchema.parse(request.query);
+  const district = typeof parsedQuery.district === 'string' ? parsedQuery.district : undefined;
 
   const insights = await newsService.getLocalNewsInsights(state, district);
 

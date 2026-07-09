@@ -115,12 +115,12 @@ export function DashboardShell({ children }: Readonly<{ children: ReactNode }>) 
             <strong>{constituency}{districtCity ? ` · ${districtCity}` : ''}</strong>
           </div>
           <div className="topbar-actions">
-            <button type="button" className="topbar-search" aria-label="Search VoteMind">
+            <Link href="/dashboard/candidates" className="topbar-search" aria-label="Search VoteMind">
               <span>⌕</span><i>Search intelligence</i><kbd>⌘ K</kbd>
-            </button>
-            <button type="button" aria-label="View notifications" className="icon-button">
+            </Link>
+            <Link href="/dashboard/campaigns" aria-label="View notifications" className="icon-button">
               <BellIcon /><i />
-            </button>
+            </Link>
             <Link href="/dashboard/chat" className="button button-primary">Ask VoteMind</Link>
           </div>
         </header>

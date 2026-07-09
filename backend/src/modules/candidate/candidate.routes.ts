@@ -199,16 +199,38 @@ candidateRouter.get('/by-area/search', asyncHandler(async (request, response) =>
   });
 }));
 
-candidateRouter.get('/my-area/current', requireAuth, asyncHandler(async (request, response) => {
-  const user = request.user!;
-  const candidate = await CandidateModel.findById(user._id).lean();
+candidateRouter.get('/my-area/current', requireAuth, asyncHandler(async (_request, response) => {
+  const userId = response.locals.auth.userId as string;
+
+  if (!mongoose.isValidObjectId(userId)) {
+    const previewCandidate = preview[0]!;
+    const previewState = 'Punjab';
+    const previewAreaCandidates = preview.filter((candidate) =>
+      candidate.district === previewCandidate.district
+      && candidate.constituency === previewCandidate.constituency
+    );
+    return sendSuccess(response, {
+      state: previewState,
+      district: previewCandidate.district,
+      constituency: previewCandidate.constituency,
+      candidateName: previewCandidate.name,
+      party: previewCandidate.party,
+      totalCandidatesInArea: previewAreaCandidates.length,
+      allCandidates: previewAreaCandidates,
+    });
+  }
+
+  const [user, candidate] = await Promise.all([
+    UserModel.findById(userId).lean(),
+    CandidateModel.findOne({ userId }).lean(),
+  ]);
   
   if (!candidate) {
     return sendSuccess(response, {
-      state: user.candidateProfile?.state || null,
-      district: user.candidateProfile?.districtCity || null,
-      constituency: user.candidateProfile?.constituency || null,
-      candidateName: user.name,
+      state: user?.candidateProfile?.state || null,
+      district: user?.candidateProfile?.districtCity || null,
+      constituency: user?.candidateProfile?.constituency || null,
+      candidateName: user?.name ?? response.locals.auth.email,
       message: 'Candidate profile not yet created',
     });
   }

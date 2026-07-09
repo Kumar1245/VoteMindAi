@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle, MapPin, Clock, Zap } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface Route {
   waypoints: Array<{ name: string; lat: number; lng: number }>;
@@ -7,6 +8,7 @@ interface Route {
   estimatedDuration: number;
   difficulty: string;
   roadConditions: string;
+  avoidance?: string;
 }
 
 interface CampaignRoutesData {
@@ -29,14 +31,8 @@ export function CampaignRoutesOptimizer({ state }: { state: string }) {
     const fetchRoutes = async () => {
       try {
         setLoading(true);
-        const response = await fetch(`/api/v1/geographies/campaign-routes?state=${encodeURIComponent(state)}`);
-
-        if (!response.ok) {
-          throw new Error('Failed to fetch campaign routes');
-        }
-
-        const data = await response.json();
-        setRouteData(data.data);
+        const response = await api.get<{ data: CampaignRoutesData }>(`/geographies/campaign-routes?state=${encodeURIComponent(state)}`);
+        setRouteData(response.data.data);
         setError(null);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';

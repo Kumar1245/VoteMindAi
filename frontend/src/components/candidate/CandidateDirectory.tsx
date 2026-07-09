@@ -59,6 +59,7 @@ function candidateFromSession(user: ReturnType<typeof useAuthStore.getState>['us
 export function CandidateDirectory() {
   const [search, setSearch] = useState('');
   const [view, setView] = useState<'cards' | 'table'>('cards');
+  const [onlyMyConstituency, setOnlyMyConstituency] = useState(false);
   const user = useAuthStore((state) => state.user);
   const { data, isError, isLoading } = useCandidates();
   const candidates = useMemo(() => {
@@ -68,10 +69,12 @@ export function CandidateDirectory() {
       ? [currentCandidate, ...source.filter((candidate) => candidate.id !== currentCandidate.id)]
       : source;
 
-    return merged.filter((candidate) =>
-      `${candidate.name} ${candidate.party} ${candidate.constituency} ${candidate.district}`.toLowerCase().includes(search.toLowerCase()),
-    );
-  }, [data, search, user]);
+    return merged
+      .filter((candidate) => !onlyMyConstituency || !user?.candidateProfile?.constituency || candidate.constituency === user.candidateProfile.constituency)
+      .filter((candidate) =>
+        `${candidate.name} ${candidate.party} ${candidate.constituency} ${candidate.district}`.toLowerCase().includes(search.toLowerCase()),
+      );
+  }, [data, onlyMyConstituency, search, user]);
   const leadingCandidate = candidates.reduce<Candidate | null>((leader, candidate) => (
     (candidate.support ?? 0) > (leader?.support ?? -1) ? candidate : leader
   ), null);
@@ -85,8 +88,8 @@ export function CandidateDirectory() {
           <p>Affidavits, electoral history, live sentiment, support estimates, and campaign risk—organized into one defensible profile.</p>
         </div>
         <div className="candidate-heading-actions">
-          <button type="button" className="button button-ghost"><ScaleIcon /> Compare candidates</button>
-          <button type="button" className="button button-primary"><PlusIcon /> Add candidate</button>
+          <Link href="/dashboard/reports" className="button button-ghost"><ScaleIcon /> Compare candidates</Link>
+          <Link href="/dashboard/settings" className="button button-primary"><PlusIcon /> Add candidate</Link>
         </div>
       </section>
 
@@ -99,7 +102,9 @@ export function CandidateDirectory() {
 
       <section className="candidate-toolbar">
         <label><MagnifyingGlassIcon /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search candidate, party, constituency…" /></label>
-        <button type="button"><AdjustmentsHorizontalIcon /> All constituencies</button>
+        <button type="button" onClick={() => setOnlyMyConstituency((enabled) => !enabled)}>
+          <AdjustmentsHorizontalIcon /> {onlyMyConstituency ? 'My constituency' : 'All constituencies'}
+        </button>
         <div className="view-switch"><button className={view === 'cards' ? 'active' : ''} onClick={() => setView('cards')}>▦</button><button className={view === 'table' ? 'active' : ''} onClick={() => setView('table')}>☷</button></div>
       </section>
 

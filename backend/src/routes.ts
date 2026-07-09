@@ -1,0 +1,23 @@
+import { Router } from 'express';
+import { sendSuccess } from './common/api-response.js';
+import { analyticsRouter } from './modules/analytics/analytics.routes.js';
+import { authRouter } from './modules/auth/auth.routes.js';
+import { candidateRouter } from './modules/candidate/candidate.routes.js';
+import { campaignRouter } from './modules/campaign/campaign.routes.js';
+import { chatRouter } from './modules/chat/chat.routes.js';
+import { electionRouter } from './modules/election/election.routes.js';
+import { geographyRouter } from './modules/geography/geography.routes.js';
+import { newsRouter } from './modules/news/news.routes.js';
+import { surveyRouter } from './modules/survey/survey.routes.js';
+
+export const apiRouter = Router();
+apiRouter.get('/health', (_request, response) => sendSuccess(response, { status: 'ok', service: 'votemind-api', timestamp: new Date().toISOString() }));
+apiRouter.use('/auth', authRouter);
+apiRouter.use('/analytics', analyticsRouter);
+apiRouter.use('/geographies', geographyRouter);
+apiRouter.use('/elections', electionRouter);
+apiRouter.use('/candidates', candidateRouter);
+apiRouter.use('/surveys', surveyRouter);
+apiRouter.use('/campaigns', campaignRouter);
+apiRouter.use('/news', newsRouter);
+apiRouter.use('/chat', chatRouter);

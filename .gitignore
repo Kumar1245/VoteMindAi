@@ -1,0 +1,31 @@
+# Node
+node_modules
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+**/dist
+**/.next
+**/out
+**/.turbo
+**/coverage
+
+# Env
+.env
+*.local
+
+# Logs
+logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+docker-compose.override.yml
+**/*.pid
+**/*.pid.lock
+
+# IDE
+.vscode
+.idea

@@ -17,7 +17,7 @@ The preview login is available only outside production:
 candidate@votemind.ai
 VoteMind2027!
 ```
-
+# This is Prediction App 
 ## Run locally
 
 ```bash
